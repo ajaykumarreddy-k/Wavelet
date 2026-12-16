@@ -79,6 +79,9 @@ jobs:
           find app/build/outputs/apk/prod/release/ -name "*armeabi-v7a*.apk" -exec cp {} "release-apks/Wavelet-v${v}_armeabi-v7a.apk" \;
           find app/build/outputs/apk/prod/release/ -name "*universal*.apk" -exec cp {} "release-apks/Wavelet-v${v}.apk" \;
           ls -lh release-apks
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "Wavelet $tag" --generate-notes
+          fi
           gh release upload "$tag" release-apks/*.apk --clobber
         fi
       env:

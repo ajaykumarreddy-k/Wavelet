@@ -3191,6 +3191,7 @@ class PlaybackService : MediaLibraryService() {
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
         .setHandleAudioBecomingNoisy(ownsSession)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
         // Back restarts the track once you're this far into it; only a
         // press before that steps to the previous one.
         .setMaxSeekToPreviousPositionMs(BACK_RESTARTS_AFTER_MS)
@@ -5131,6 +5132,7 @@ class PlaybackService : MediaLibraryService() {
     private fun buildAuditionPlayer(meter: BandwidthMeter): ExoPlayer = ExoPlayer.Builder(this)
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setBandwidthMeter(meter)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
         .setLoadControl(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(

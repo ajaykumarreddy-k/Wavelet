@@ -3,8 +3,12 @@ package com.music.bitchord.data.stats
 import android.content.Context
 import android.net.Uri
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
+import com.music.bitchord.data.spotify.LocalPlaylist
+import com.music.bitchord.data.spotify.LocalPlaylistStore
+import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -48,7 +52,7 @@ object Backup {
 
     /** A suggested filename, dated so successive exports don't collide. */
     fun suggestedName(): String =
-        "bitchord-backup-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(
+        "wavelet-backup-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(
             Instant.now().atZone(ZoneId.systemDefault()),
         )}.json"
 
@@ -63,6 +67,22 @@ object Backup {
     suspend fun exportTo(context: Context, target: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val buckets = ListeningStats.exportAll()
+            val downloadedSongs = Downloads.getDownloadedSongs(context)
+            val savedPlaylists = LocalPlaylistStore.playlists.value
+                .filterNot { it.id == PREVIOUS_DOWNLOADS_ID && downloadedSongs.isNotEmpty() }
+                .map { it.toExported() }
+            val downloadsPlaylist = if (downloadedSongs.isNotEmpty()) {
+                listOf(
+                    ExportedPlaylist(
+                        id = PREVIOUS_DOWNLOADS_ID,
+                        title = PREVIOUS_DOWNLOADS_TITLE,
+                        songs = downloadedSongs.map { it.toExported() },
+                        thumbnailUrl = downloadedSongs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    ),
+                )
+            } else {
+                emptyList()
+            }
             val file = BackupFile(
                 versionName = BuildConfig.VERSION_NAME,
                 exportedAt = Instant.now().toString(),
@@ -70,6 +90,7 @@ object Backup {
                     PrefValue.of(value)?.let { key to it }
                 }.toMap(),
                 listening = buckets,
+                playlists = savedPlaylists + downloadsPlaylist,
             )
             val text = json.encodeToString(BackupFile.serializer(), file)
             context.contentResolver.openOutputStream(target, "wt")
@@ -93,14 +114,17 @@ object Backup {
                 ?.use { it.readBytes().decodeToString() }
                 ?: error("Couldn't open that file")
             val file = runCatching { json.decodeFromString(BackupFile.serializer(), text) }
-                .getOrElse { error("That doesn't look like a BitChord backup") }
+                .getOrElse { error("That doesn't look like a Wavelet backup") }
             require(file.app == APP_TAG) { "That backup is from another app" }
             require(file.version <= SCHEMA_VERSION) {
-                "That backup was written by a newer version of BitChord"
+                "That backup was written by a newer version of Wavelet"
             }
 
             ListeningStats.importAll(file.listening)
             AppSettings.importPrefs(file.settings.mapValues { it.value.decoded() })
+            if (file.playlists.isNotEmpty()) {
+                LocalPlaylistStore.importPlaylists(file.playlists.map { it.toLocalPlaylist() })
+            }
             // Shares AppSettings' preference file, so it has already been
             // overwritten by the line above — it just doesn't know yet.
             SearchHistory.reload()
@@ -122,6 +146,8 @@ object Backup {
     )
 
     private const val APP_TAG = "bitchord"
+    private const val PREVIOUS_DOWNLOADS_ID = "previous_downloads"
+    private const val PREVIOUS_DOWNLOADS_TITLE = "Previous Downloads"
 
     /**
      * Bump when the shape below stops being readable by an older build. A file
@@ -139,6 +165,75 @@ object Backup {
         val exportedAt: String = "",
         val settings: Map<String, PrefValue> = emptyMap(),
         val listening: List<StoredBucket> = emptyList(),
+        val playlists: List<ExportedPlaylist> = emptyList(),
+    )
+
+    @Serializable
+    data class ExportedPlaylist(
+        val id: String,
+        val title: String,
+        val songs: List<ExportedSong> = emptyList(),
+        val thumbnailUrl: String? = null,
+        val sourcePlaylistId: String? = null,
+        val continuation: String? = null,
+        val isComplete: Boolean = true,
+    ) {
+        fun toLocalPlaylist(): LocalPlaylist = LocalPlaylist(
+            id = id,
+            title = title,
+            songs = songs.map { it.toSong() },
+            thumbnailUrl = thumbnailUrl,
+            sourcePlaylistId = sourcePlaylistId,
+            continuation = continuation,
+            isComplete = isComplete,
+        )
+    }
+
+    @Serializable
+    data class ExportedSong(
+        val videoId: String,
+        val title: String,
+        val artist: String = "",
+        val thumbnailUrl: String? = null,
+        val durationText: String? = null,
+        val artistId: String? = null,
+        val albumId: String? = null,
+        val albumName: String? = null,
+        val isVideo: Boolean = false,
+    ) {
+        fun toSong(): Song = Song(
+            videoId = videoId,
+            title = title,
+            artist = artist,
+            thumbnailUrl = thumbnailUrl,
+            durationText = durationText,
+            artistId = artistId,
+            albumId = albumId,
+            albumName = albumName,
+            isVideo = isVideo,
+        )
+    }
+
+    private fun LocalPlaylist.toExported(): ExportedPlaylist = ExportedPlaylist(
+        id = id,
+        title = title,
+        songs = songs.map { it.toExported() },
+        thumbnailUrl = thumbnailUrl,
+        sourcePlaylistId = sourcePlaylistId,
+        continuation = continuation,
+        isComplete = isComplete,
+    )
+
+    private fun Song.toExported(): ExportedSong = ExportedSong(
+        videoId = videoId,
+        title = title,
+        artist = artist,
+        thumbnailUrl = thumbnailUrl,
+        durationText = durationText,
+        artistId = artistId,
+        albumId = albumId,
+        albumName = albumName,
+        isVideo = isVideo,
     )
 
     /** One preference, with the type it has to be restored as. */

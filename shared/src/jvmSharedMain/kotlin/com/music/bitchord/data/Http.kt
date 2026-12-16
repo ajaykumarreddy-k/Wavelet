@@ -2,6 +2,7 @@ package com.music.bitchord.data
 
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
 import okio.Buffer
@@ -9,6 +10,8 @@ import okio.BufferedSource
 import okio.ForwardingSource
 import okio.Source
 import okio.buffer
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -130,12 +133,29 @@ object Http {
         chain.proceed(request)
     }
 
+    /**
+     * Prefer IPv4 addresses before IPv6 while retaining IPv6 as fallback.
+     *
+     * On dual-stack mobile/Wi-Fi networks (notably ColorOS / OriginOS devices),
+     * broken or blackholed IPv6 routes cause sequential 10-20s connect stalls
+     * before falling back to IPv4. Sorting IPv4 first on the shared client
+     * keeps DNS, address family, and connection pooling identical between
+     * InnerTube stream resolution and ExoPlayer's media fetches.
+     */
+    private val ipv4FirstDns = Dns { hostname ->
+        val addresses = Dns.SYSTEM.lookup(hostname)
+        if (addresses.size <= 1) addresses
+        else addresses.sortedBy { if (it is Inet4Address) 0 else 1 }
+    }
+
     val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .dns(ipv4FirstDns)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
-        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .connectionPool(ConnectionPool(16, 2, TimeUnit.MINUTES))
         .addInterceptor(webDavInterceptor)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()

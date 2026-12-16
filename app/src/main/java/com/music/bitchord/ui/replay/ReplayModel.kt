@@ -259,18 +259,14 @@ enum class ReplayStoryPage {
 // ── Formatting ──────────────────────────────────────────────────────────────
 
 /**
- * Listening time, in the largest unit that still says something.
- *
- * Minutes up to a day's worth, then hours: "1,284 minutes" is a number people
- * read as a number, and "21 hours" is one they read as an amount. Past a
- * thousand hours neither works and it becomes days.
+ * Listening time, always shown in minutes.
  */
 fun formatListening(context: Context, ms: Long): String {
     val minutes = ms / 60_000
-    return when {
-        minutes < 60 -> context.getString(R.string.minutes_short, minutes)
-        minutes < 1_440 -> context.getString(R.string.hours_minutes_short, minutes / 60, minutes % 60)
-        else -> context.getString(R.string.minutes_grouped_short, grouped(minutes))
+    return if (minutes < 1_000) {
+        context.getString(R.string.minutes_short, minutes)
+    } else {
+        context.getString(R.string.minutes_grouped_short, grouped(minutes))
     }
 }
 

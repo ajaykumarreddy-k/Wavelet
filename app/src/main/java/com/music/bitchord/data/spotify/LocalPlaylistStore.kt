@@ -208,6 +208,19 @@ object LocalPlaylistStore {
         return _playlists.value.firstOrNull { it.id == cleanId || it.id == id || it.browseId == id }
     }
 
+    /**
+     * Merges [imported] playlists into the store, replacing any existing entry
+     * with the same id (so repeated imports do not duplicate playlists such as
+     * "Previous Downloads") while keeping unrelated local playlists intact.
+     */
+    fun importPlaylists(imported: List<LocalPlaylist>) {
+        if (imported.isEmpty()) return
+        val importedIds = imported.map { it.id }.toSet()
+        val merged = imported + _playlists.value.filterNot { it.id in importedIds }
+        _playlists.value = merged
+        persist(merged)
+    }
+
     private fun persist(list: List<LocalPlaylist>) {
         if (!this::prefs.isInitialized) return
         runCatching {

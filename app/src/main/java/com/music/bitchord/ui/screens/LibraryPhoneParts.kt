@@ -43,6 +43,7 @@ import com.music.bitchord.download.Downloads
 import com.music.bitchord.download.SavedCollection
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.ReplayCardRowSkeleton
+import com.music.bitchord.ui.replay.grouped
 import com.music.bitchord.ui.replay.ReplayCardRow
 import com.music.bitchord.ui.replay.ReplayHeroCard
 import com.music.bitchord.ui.replay.ReplayStoryPage
@@ -162,19 +163,7 @@ fun LibraryTotalTimeCard(
     modifier: Modifier = Modifier,
 ) {
     val totalMinutes = totalMs / 60_000
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-    val timeFormatted = when {
-        hours > 1 && minutes > 1 -> "${hours} hrs ${minutes} mins"
-        hours > 1 && minutes == 1L -> "${hours} hrs 1 min"
-        hours == 1L && minutes > 1 -> "1 hr ${minutes} mins"
-        hours == 1L && minutes == 1L -> "1 hr 1 min"
-        hours > 1 -> "${hours} hrs"
-        hours == 1L -> "1 hr"
-        minutes > 1 -> "${minutes} mins"
-        minutes == 1L -> "1 min"
-        else -> "0 mins"
-    }
+    val timeFormatted = if (totalMinutes == 1L) "1 min" else "${grouped(totalMinutes)} mins"
 
     Surface(
         modifier = modifier
